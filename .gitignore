@@ -70,3 +70,6 @@ reports/figures/*.jpg
 .coverage
 htmlcov/
 .pytest_cache/
+
+# Derived locally from the raw input
+data/processed/churn_processed.csv

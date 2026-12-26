@@ -14,7 +14,8 @@ import numpy as np
 import pandas as pd
 from datetime import datetime
 
-from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
+from sklearn.model_selection import train_test_split, StratifiedKFold, cross_validate
+from imblearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
@@ -67,49 +68,25 @@ def apply_smote(X_train: np.ndarray, y_train: np.ndarray, random_state: int = 42
     return X_res, y_res
 
 
-def train_and_evaluate_models(
-    X_train, y_train, X_test, y_test, cv_folds: int = 5
-) -> pd.DataFrame:
-    """
-    Train every model, run cross-validation, and return a comparison DataFrame.
-    Sorted by recall (churn recall is the primary business metric).
-    """
-    from sklearn.metrics import recall_score, roc_auc_score, f1_score, precision_score
-
+def train_and_evaluate_models(X_train, y_train, preprocessor, cv_folds=5, random_state=42):
+    """Compare candidates exclusively on untouched validation folds."""
     models = get_model_zoo()
+    cv = StratifiedKFold(cv_folds, shuffle=True, random_state=random_state)
+    scoring = {"Recall": "recall", "Precision": "precision", "F1": "f1", "ROC_AUC": "roc_auc"}
     results = []
-
     for name, model in models.items():
-        logger.info(f"Training {name}...")
-        model.fit(X_train, y_train)
-        y_pred = model.predict(X_test)
-        y_prob = model.predict_proba(X_test)[:, 1] if hasattr(model, "predict_proba") else None
-
-        cv_scores = cross_val_score(
-            model, X_train, y_train, cv=StratifiedKFold(cv_folds), scoring="recall"
-        )
-
-        results.append({
-            "Model": name,
-            "Recall": recall_score(y_test, y_pred),
-            "Precision": precision_score(y_test, y_pred),
-            "F1": f1_score(y_test, y_pred),
-            "ROC_AUC": roc_auc_score(y_test, y_prob) if y_prob is not None else None,
-            "CV_Recall_Mean": cv_scores.mean(),
-            "CV_Recall_Std": cv_scores.std(),
-        })
-        logger.info(f"  Recall={results[-1]['Recall']:.4f} | AUC={results[-1]['ROC_AUC']:.4f}")
-
-    df_results = pd.DataFrame(results).sort_values("Recall", ascending=False)
-    return df_results, models
-
-
-def select_best_model(results_df: pd.DataFrame, models: dict, strategy: str = "recall"):
-    """Select best model based on primary metric."""
-    best_name = results_df.iloc[0]["Model"]
-    best_model = models[best_name]
-    logger.info(f"Best model: {best_name} (Recall={results_df.iloc[0]['Recall']:.4f})")
-    return best_name, best_model
+        pipeline = Pipeline([
+            ("preprocessor", preprocessor),
+            ("smote", SMOTE(random_state=random_state)),
+            ("classifier", model),
+        ])
+        scores = cross_validate(pipeline, X_train, y_train, cv=cv, scoring=scoring, error_score="raise")
+        means = {metric: scores["test_" + metric].mean() for metric in scoring}
+        results.append({"Model": name, **means, "CV_Recall_Mean": means["Recall"],
+                        "CV_Recall_Std": scores["test_Recall"].std()})
+    return pd.DataFrame(results).sort_values(
+        ["CV_Recall_Mean", "CV_Recall_Std"], ascending=[False, True]
+    ), models
 
 
 def save_model(model, path: str = "models/churn_model.pkl") -> None:
@@ -135,7 +112,10 @@ def run_training_pipeline(config_path: str = "config.yaml"):
     """Full training pipeline: load data -> engineer features -> train -> save."""
     import sys
     sys.path.insert(0, ".")
-    from src.feature_engineering import prepare_features, save_pipeline
+    from sklearn.metrics import recall_score, precision_score, f1_score, roc_auc_score, accuracy_score
+    from src.feature_engineering import (
+        add_engineered_features, build_preprocessing_pipeline, get_feature_lists, save_pipeline
+    )
 
     config = load_config(config_path)
     random_state = config["data"]["random_state"]
@@ -146,29 +126,43 @@ def run_training_pipeline(config_path: str = "config.yaml"):
     df = pd.read_csv(config["data"]["processed_path"])
     logger.info(f"Loaded processed data: {df.shape}")
 
-    # Feature engineering
-    X, y, preprocessor, feature_names = prepare_features(df, config, fit=True)
-    save_pipeline(preprocessor, config["model"]["pipeline_path"])
-
-    # Train-test split
+    target = config["data"]["target_column"]
+    y = df[target]
+    X = df.drop(columns=[target, config["data"]["customer_id_column"]], errors="ignore")
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state, stratify=y
     )
-    logger.info(f"Train: {X_train.shape}, Test: {X_test.shape}")
-
-    # Apply SMOTE to training set
-    X_train_res, y_train_res = apply_smote(X_train, y_train, random_state)
-
-    # Train and compare all models
+    # Only row-local, fixed rules are applied outside the fold pipelines.
+    X_train = add_engineered_features(X_train)
+    numerical, categorical = get_feature_lists(config)
+    preprocessor = build_preprocessing_pipeline(numerical, categorical)
     results_df, models = train_and_evaluate_models(
-        X_train_res, y_train_res, X_test, y_test, cv_folds=cv_folds
+        X_train, y_train, preprocessor, cv_folds, random_state
     )
-    print("\n===== Model Comparison =====")
+    print("\n===== Cross-validation means =====")
     print(results_df.to_string(index=False))
-
-    # Refit best model on the full resampled training set for final use
-    best_name, best_model = select_best_model(results_df, models)
+    best_name = results_df.iloc[0]["Model"]
+    best_model = models[best_name]
+    transformed = preprocessor.fit_transform(X_train)
+    X_train_res, y_train_res = apply_smote(transformed, y_train, random_state)
     best_model.fit(X_train_res, y_train_res)
+    encoder = preprocessor.named_transformers_["cat"]["encoder"]
+    feature_names = numerical + list(encoder.get_feature_names_out(categorical))
+
+    # Evaluate once after selection. Only the fitted transformer and classifier ship.
+    X_test = preprocessor.transform(add_engineered_features(X_test))
+    predicted = best_model.predict(X_test)
+    metrics = {
+        "Model": best_name,
+        "Recall": recall_score(y_test, predicted),
+        "Precision": precision_score(y_test, predicted),
+        "F1": f1_score(y_test, predicted),
+        "ROC_AUC": roc_auc_score(y_test, best_model.predict_proba(X_test)[:, 1]),
+        "Accuracy": accuracy_score(y_test, predicted),
+        "CV_Recall_Mean": float(results_df.iloc[0]["CV_Recall_Mean"]),
+        "CV_Recall_Std": float(results_df.iloc[0]["CV_Recall_Std"]),
+    }
+    save_pipeline(preprocessor, config["model"]["pipeline_path"])
     save_model(best_model, config["model"]["path"])
 
     # Save metadata
@@ -176,12 +170,13 @@ def run_training_pipeline(config_path: str = "config.yaml"):
         "model_type": best_name,
         "model_version": config["api"]["model_version"],
         "training_date": datetime.now().isoformat(),
-        "n_features": X.shape[1],
+        "n_features": len(feature_names),
         "feature_names": feature_names,
         "training_samples": int(X_train_res.shape[0]),
         "test_samples": int(X_test.shape[0]),
         "churn_rate": float(y.mean()),
-        "metrics": results_df[results_df["Model"] == best_name].to_dict("records")[0],
+        "metrics": metrics,
+        "cross_validation": results_df.to_dict("records"),
     }
     save_training_metadata(metadata)
 

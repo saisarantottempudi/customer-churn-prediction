@@ -1,7 +1,7 @@
 {
   "model_type": "LogisticRegression",
   "model_version": "1.0.0",
-  "training_date": "2026-05-01T19:37:55.599256",
+  "training_date": "2026-12-26T05:37:14.226142",
   "n_features": 63,
   "feature_names": [
     "tenure",
@@ -73,11 +73,68 @@
   "churn_rate": 0.2653698707936959,
   "metrics": {
     "Model": "LogisticRegression",
-    "Recall": 0.8101604278074866,
-    "Precision": 0.517948717948718,
-    "F1": 0.6319082377476538,
-    "ROC_AUC": 0.8420289855072464,
-    "CV_Recall_Mean": 0.8084044535571795,
-    "CV_Recall_Std": 0.01802651538652705
-  }
+    "Recall": 0.8074866310160428,
+    "Precision": 0.5162393162393163,
+    "F1": 0.629822732012513,
+    "ROC_AUC": 0.8425301609444833,
+    "Accuracy": 0.7480482611781405,
+    "CV_Recall_Mean": 0.7866220735785954,
+    "CV_Recall_Std": 0.0396515059137898
+  },
+  "cross_validation": [
+    {
+      "Model": "LogisticRegression",
+      "Recall": 0.7866220735785954,
+      "Precision": 0.523020658148018,
+      "F1": 0.6280365187060012,
+      "ROC_AUC": 0.844983149626073,
+      "CV_Recall_Mean": 0.7866220735785954,
+      "CV_Recall_Std": 0.0396515059137898
+    },
+    {
+      "Model": "XGBoost",
+      "Recall": 0.7792642140468228,
+      "Precision": 0.5159573533606348,
+      "F1": 0.620739231790577,
+      "ROC_AUC": 0.835057173699018,
+      "CV_Recall_Mean": 0.7792642140468228,
+      "CV_Recall_Std": 0.023649056226974854
+    },
+    {
+      "Model": "RandomForest",
+      "Recall": 0.6923076923076923,
+      "Precision": 0.5757525350993778,
+      "F1": 0.6284410748690282,
+      "ROC_AUC": 0.8437992208381001,
+      "CV_Recall_Mean": 0.6923076923076923,
+      "CV_Recall_Std": 0.030211611479963096
+    },
+    {
+      "Model": "DecisionTree",
+      "Recall": 0.65685618729097,
+      "Precision": 0.5385751933789049,
+      "F1": 0.5915152830715491,
+      "ROC_AUC": 0.7959671590462387,
+      "CV_Recall_Mean": 0.65685618729097,
+      "CV_Recall_Std": 0.02995879020275408
+    },
+    {
+      "Model": "GradientBoosting",
+      "Recall": 0.6321070234113713,
+      "Precision": 0.606143063056028,
+      "F1": 0.6184922198487175,
+      "ROC_AUC": 0.8439685060485184,
+      "CV_Recall_Mean": 0.6321070234113713,
+      "CV_Recall_Std": 0.03200932739533215
+    },
+    {
+      "Model": "LightGBM",
+      "Recall": 0.5933110367892975,
+      "Precision": 0.6124984197227431,
+      "F1": 0.6022712380533358,
+      "ROC_AUC": 0.8378175505564455,
+      "CV_Recall_Mean": 0.5933110367892975,
+      "CV_Recall_Std": 0.026129799310534628
+    }
+  ]
 }

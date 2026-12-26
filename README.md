@@ -120,14 +120,18 @@ customer-churn-prediction/
 
 | Metric | Score |
 |--------|-------|
-| **Recall (Churn)** | **81.02%** |
-| Precision | 51.79% |
-| F1 Score | 63.19% |
-| ROC-AUC | **0.842** |
-| Accuracy | 74.95% |
+| **Recall (Churn)** | **80.75%** |
+| Precision | 51.62% |
+| F1 Score | 62.98% |
+| ROC-AUC | **0.843** |
+| Accuracy | 74.80% |
 
 > **Model:** Logistic Regression with SMOTE  
-> **Selection rationale:** Highest recall (catches 81% of churners) + lowest cross-validation variance (±0.018) = most reliable in production
+> **Selection rationale:** Highest mean recall across five stratified training folds (78.66%). The table reports the selected model on 1,409 held-out customers.
+
+Each fold fits its own imputer, scaler and categorical encoder, then applies SMOTE only to its training rows. The value segment uses fixed 72-month and 120 monthly-charge scales so a customer receives the same features alone or in a batch. The cleaning step keeps extreme charges without global percentile clipping.
+
+When upgrading, regenerate the processed CSV and retrain before starting the API. Keep the resulting preprocessing pipeline, classifier and metadata together. The CSV is generated locally.
 
 ---
 

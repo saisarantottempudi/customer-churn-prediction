@@ -128,7 +128,6 @@ def run_preprocessing_pipeline(config_path: str = "config.yaml") -> pd.DataFrame
     config = load_config(config_path)
     raw_path = config["data"]["raw_path"]
     processed_path = config["data"]["processed_path"]
-    numerical_cols = config["features"]["numerical"]
 
     df = load_raw_data(raw_path)
 
@@ -143,7 +142,7 @@ def run_preprocessing_pipeline(config_path: str = "config.yaml") -> pd.DataFrame
     df = fix_data_types(df)
     df = handle_missing_values(df)
     df = remove_duplicates(df)
-    df = treat_outliers(df, columns=numerical_cols)
+    # Preserve genuine high charges. Global quantiles would leak holdout statistics.
     df = standardize_target(df, target_col=config["data"]["target_column"])
 
     save_processed_data(df, processed_path)

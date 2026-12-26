@@ -93,8 +93,9 @@ def create_customer_value_segment(df: pd.DataFrame) -> pd.DataFrame:
     High-value = long tenure + high spend.
     """
     df = df.copy()
-    tenure_norm = df["tenure"] / df["tenure"].max()
-    charge_norm = df["MonthlyCharges"] / df["MonthlyCharges"].max()
+    # Fixed business tiers keep a single prediction independent of its batch.
+    tenure_norm = (df["tenure"] / 72).clip(0, 1)
+    charge_norm = (df["MonthlyCharges"] / 120).clip(0, 1)
     score = (tenure_norm * 0.6 + charge_norm * 0.4)
     df["customer_value_segment"] = pd.cut(
         score,
@@ -224,7 +225,7 @@ if __name__ == "__main__":
     config = load_config()
     df = pd.read_csv(config["data"]["processed_path"])
     X, y, pipe, feat_names = prepare_features(df, config, fit=True)
-    save_pipeline(pipe)
+    # Exploratory only. Production artifacts are fitted by train_model.py.
     print(f"Feature matrix shape: {X.shape}")
     print(f"Target distribution:\n{y.value_counts()}")
     print(f"First 5 feature names: {feat_names[:5]}")
